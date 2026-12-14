@@ -1,0 +1,31 @@
+[driver]
+id = "roku.player.ir"
+name = "Roku (IR)"
+manufacturer = "Roku"
+icon = "https://www.roku.com/apple-touch-icon.png"
+version = "1.0.0"
+# The same streamer as `roku.player`, over an emitter instead of ECP — for a player that is not
+# on the network, or one an installer would rather not depend on Wi-Fi to reach. One product with
+# two ways in, the same arrangement as `apple.tv.ir`.
+variant_of = "roku.player"
+# No code. Everything is in `commands.toml`, so an IR-only house never loads the wasm module.
+runtime = "declarative"
+log_level = "info"
+
+# The network driver's contract, honestly narrowed. No apps, no deep links, no search — over IR
+# there is no list to read and no way to type. No skip: the remote has instant replay and
+# nothing going forward. No state: IR has no way back, so what is playing is never reported.
+#
+# Needs a player with an IR window — the set-top boxes (Express, Premiere, Ultra) have one. The
+# Streaming Sticks hide behind the television and are Wi-Fi-remote only; this cannot reach them.
+[[proxy]]
+id = 1
+type = "media_player"
+primary = true
+name = "Roku"
+capabilities = { has_transport = true, has_scan = true, has_dpad = true, has_app_launcher = true, is_video_source = true, is_audio_source = true }
+
+[[control]]
+id = 1
+kind = "ir_out"
+name = "IR Emitter"
