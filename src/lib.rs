@@ -92,35 +92,28 @@ const TV: LocalId = 2;
 fn connection_id(app_id: &str) -> Option<LocalId> {
     let input = app_id.strip_prefix("tvinput.")?;
     if let Some(n) = input.strip_prefix("hdmi") {
-        return n.parse::<LocalId>().ok().filter(|n| (1..=99).contains(n)).map(|n| 1000 + n);
+        return media::hdmi(n);
     }
     match input {
-        "cvbs" | "av" => Some(1101),
-        "component" => Some(1102),
-        "tuner" | "dtv" => Some(1201),
+        "cvbs" | "av" => Some(media::COMPOSITE),
+        "component" => Some(media::COMPONENT),
+        "tuner" | "dtv" => Some(media::TUNER),
         _ => None,
-    }
-}
-
-/// What kind of cable an input takes, for the pathfinder's own vocabulary.
-fn signal_class(app_id: &str) -> &'static str {
-    match connection_id(app_id) {
-        Some(1101) => "COMPOSITE",
-        Some(1102) => "COMPONENT",
-        Some(1201) => "RF_UHF_VHF",
-        _ => "HDMI",
     }
 }
 
 /// The channel id a connection is switched to — the inverse of [`connection_id`].
 fn tvinput_for(connection: u64) -> Option<String> {
-    match connection {
-        1001..=1099 => Some(format!("tvinput.hdmi{}", connection - 1000)),
-        1101 => Some("tvinput.cvbs".into()),
-        1102 => Some("tvinput.component".into()),
-        1201 => Some("tvinput.tuner".into()),
-        _ => None,
+    if let Some(n) = media::hdmi_number(connection) {
+        return Some(format!("tvinput.hdmi{n}"));
     }
+    let input = match LocalId::try_from(connection).ok()? {
+        media::COMPOSITE => "cvbs",
+        media::COMPONENT => "component",
+        media::TUNER => "tuner",
+        _ => return None,
+    };
+    Some(format!("tvinput.{input}"))
 }
 
 impl Roku {
@@ -147,35 +140,9 @@ impl Roku {
     /// Installed channels, from `id` to display name, cached on the instance at bind time.
     fn app_id(inst: &Instance, want: &str) -> Option<String> {
         let apps = inst.scratch.get("app_map")?.as_object()?;
-        let want_norm = normalize(want);
-
-        // Exact, then prefix, then substring: "netflix" -> "Netflix", "disney" -> "Disney+",
-        // "prime" -> "Prime Video". People do not say the full channel name.
-        let mut best: Option<(u8, &String)> = None;
-        for (id, name) in apps {
-            let n = normalize(name.as_str().unwrap_or(""));
-            let rank = if n == want_norm {
-                0
-            } else if n.starts_with(&want_norm) || want_norm.starts_with(&n) {
-                1
-            } else if n.contains(&want_norm) || want_norm.contains(&n) {
-                2
-            } else {
-                continue;
-            };
-            if best.is_none_or(|(r, _)| rank < r) {
-                best = Some((rank, id));
-            }
-        }
-        best.map(|(_, id)| id.clone())
+        let i = media::best_match(want, apps.values().map(|n| n.as_str().unwrap_or("")))?;
+        apps.keys().nth(i).cloned()
     }
-}
-
-fn normalize(s: &str) -> String {
-    s.to_lowercase()
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .collect()
 }
 
 /// XML text back to the characters a person would say.
@@ -518,15 +485,7 @@ impl DriverModule for Roku {
             // set says how many HDMI ports it has and the manifest's guess of two can go.
             let connections: Vec<ConnectionDecl> = apps
                 .iter()
-                .filter_map(|(id, name)| {
-                    Some(ConnectionDecl {
-                        id: connection_id(id)?,
-                        proxy: Some(TV),
-                        dir: Direction::Consumer,
-                        class: signal_class(id).into(),
-                        name: name.clone(),
-                    })
-                })
+                .filter_map(|(id, name)| Some(media::input(connection_id(id)?, TV, name.as_str())))
                 .collect();
 
             let names: Vec<String> = apps.into_iter().map(|(_, n)| n).collect();
@@ -534,7 +493,7 @@ impl DriverModule for Roku {
             a.insert("apps".into(), json!(names));
             a.insert("app_icons".into(), json!(icons));
             let mut out = vec![HostCall::notify(MEDIA, "apps_changed", a)];
-            // The screen's jacks, not the streamer's — hence `proxy: Some(TV)` above. A Roku
+            // The screen's jacks, not the streamer's — hence the `TV` proxy above. A Roku
             // player has no inputs and lists none, and an empty list would pin "this device has
             // no connections" on the project rather than leaving it never-said. So only a set
             // that reported some sends this at all.
@@ -1299,6 +1258,31 @@ mod tests {
         assert_eq!(connection_id("tvinput.hdmi3"), Some(1003));
         assert_eq!(tvinput_for(1003).as_deref(), Some("tvinput.hdmi3"));
         assert_eq!(connection_id("12"), None, "Netflix is not a jack");
+        assert_eq!(tvinput_for(1201).as_deref(), Some("tvinput.tuner"));
+        assert_eq!(tvinput_for(5_000_000_000), None);
+    }
+
+    /// A channel with no name is not a wildcard: before the matcher moved into the SDK,
+    /// `"netflix"` would have launched it, because every name starts with `""`.
+    #[test]
+    fn launch_app_skips_an_unnamed_channel() {
+        let mut inst = tv();
+        inst.scratch.insert("app_map".into(), json!({"12": "", "837": "YouTube"}));
+        let launch = |inst: &mut Instance, app: &str| {
+            Roku.on_command(inst, MEDIA, "launch_app", &driver_sdk::args([("app", json!(app))]))
+        };
+
+        let calls = launch(&mut inst, "netflix");
+        assert!(
+            matches!(calls.as_slice(), [HostCall::Log { level, .. }] if level == "warn"),
+            "expected a warning, got {calls:?}"
+        );
+
+        let calls = launch(&mut inst, "youtube");
+        assert!(
+            matches!(calls.first(), Some(HostCall::Http(r)) if r.url == "/launch/837"),
+            "got {calls:?}"
+        );
     }
 }
 
