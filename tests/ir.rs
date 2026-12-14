@@ -1,6 +1,6 @@
 //! `roku.player.ir` pressed into a fake `ir_out` port. See `commands.toml`.
 
-use sdk::ir::{Rig, to_pronto};
+use driver_sdk::ir::{Rig, to_pronto};
 use serde_json::json;
 
 fn rig() -> Rig {
@@ -25,7 +25,14 @@ fn keys_reach_the_port_as_the_remote_sends_them() {
     let roku = rig();
     assert_eq!(roku.press("media_player", "dpad", json!({ "key": "home" })).unwrap().code, code("NEC1 234 199 3"));
     assert_eq!(roku.press("media_player", "stop", json!({})).unwrap().code, code("NEC1 234 199 102"));
-    let held = roku.press("media_player", "hold", json!({ "what": "scan_reverse" })).unwrap();
-    assert_eq!((held.invoke.as_str(), held.code), ("start_repeat", code("NEC1 234 199 52")));
+    assert_eq!(roku.press("media_player", "scan_reverse", json!({})).unwrap().code, code("NEC1 234 199 52"));
     assert!(roku.press("media_player", "launch_app", json!({ "app": "Netflix" })).is_err(), "no apps over IR");
+}
+
+/// The house's emitter is an openHC controller, whose ports cannot hold a key. Everything this
+/// driver offers has to work there too.
+#[test]
+fn works_on_a_port_that_cannot_hold() {
+    let r = rig().on_port(json!({ "supports_repeat": false })).check();
+    assert!(r.errors.is_empty(), "{:#?}", r.errors);
 }

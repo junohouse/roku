@@ -33,7 +33,7 @@ Streaming Sticks do not.
 | how | ECP, over the network | IR emitter |
 | runtime | wasm | `commands.toml`, no code |
 | apps, deep links, search | yes | no — nothing to read a list from, no way to type |
-| d-pad, play/pause, scan, Home | yes | yes, and hold to repeat |
+| d-pad, play/pause, scan, Home | yes | yes — a held key is repeated presses |
 | state | reported | none |
 
 Codes: Flipper-IRDB (CC0) at `677dcea60a8b`, Roku3.ir (NEC1 234/199). Roku has shipped remotes
@@ -46,6 +46,9 @@ remote. That decides what is mapped: core's pathfinder sends `on` and `set_input
 route unless the device has *reported* already being there, so those are mapped only to
 discrete codes, never to a toggle. `cargo test --test ir` drives every command into a fake
 emitter with driver-sdk's `ir::Rig`; `junodrv check` runs the same check at pack time.
+
+No `hold`: a driver cannot see whether its emitter can keep a key down, and an openHC
+controller's cannot, so a held button is repeated presses.
 
 Codes are written in protocol form (`NEC1 D S F`) and rendered to Pronto by `junodrv pack`. A
 key the table lacks can be learned from the real remote — capture it (a Flipper Zero is the
