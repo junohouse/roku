@@ -1,0 +1,35 @@
+# Roku player over IR — `roku.player.ir`, the whole driver.
+
+# One key does both, as on the remote.
+command.play  = { control = 1, invoke = "send", args = { code = "play_pause" } }
+command.pause = { control = 1, invoke = "send", args = { code = "play_pause" } }
+# There is no stop on a Roku remote. Back is what leaves what is playing, the same answer
+# `apple.tv.ir` gives with Menu.
+command.stop  = { control = 1, invoke = "send", args = { code = "back" } }
+
+command.scan_forward = { control = 1, invoke = "send", args = { code = "scan_forward" } }
+command.scan_reverse = { control = 1, invoke = "send", args = { code = "scan_reverse" } }
+
+command.dpad    = { control = 1, invoke = "send", args = { code = "{key}" } }
+command.hold    = { control = 1, invoke = "start_repeat", args = { code = "{what}" } }
+command.release = { control = 1, invoke = "stop_repeat" }
+
+# Home is the launcher.
+command.open_app_launcher = { control = 1, invoke = "send", args = { code = "home" } }
+
+[ir]
+# Flipper-IRDB (CC0) at 677dcea60a8b, Streaming_Devices/Roku/Roku3.ir. Roku2.ir sends the same
+# keys on subdevice 194 rather than 199: Roku has shipped remotes on more than one IR address,
+# so if a player ignores these, change 199 to 194 throughout before concluding anything else.
+codes.play_pause   = "NEC1 234 199 76"
+codes.scan_forward = "NEC1 234 199 85"
+codes.scan_reverse = "NEC1 234 199 52"
+
+codes.up     = "NEC1 234 199 25"
+codes.down   = "NEC1 234 199 51"
+codes.left   = "NEC1 234 199 30"
+codes.right  = "NEC1 234 199 45"
+codes.select = "NEC1 234 199 42"
+codes.back   = "NEC1 234 199 102"
+codes.home   = "NEC1 234 199 3"
+codes.info   = "NEC1 234 199 97"   # the ✱ key, which opens options for whatever is selected

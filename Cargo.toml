@@ -17,6 +17,13 @@ crate-type = ["cdylib", "rlib"]
 # against a third — which is how a capability that plainly exists reads as unknown.
 driver-sdk = { git = "https://github.com/junohouse/driver-sdk", branch = "main" }
 
+# `tests/ir.rs` drives the IR variant into a fake emitter with the SDK's `ir::Rig`, which needs
+# the `pack` feature. Renamed so the driver itself keeps building against `main` without it.
+# `branch = "ir-codes"` until junohouse/driver-sdk merges it; then `main`.
+[dev-dependencies]
+sdk = { package = "driver-sdk", git = "https://github.com/junohouse/driver-sdk", branch = "ir-codes", features = ["pack"] }
+serde_json = "1"
+
 # Working on core and this driver at once: point the SDK at a local checkout.
 #   [patch."https://github.com/junohouse/driver-sdk"]
 #   driver-sdk = { path = "../../driver-sdk" }
